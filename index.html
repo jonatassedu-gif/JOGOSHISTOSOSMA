@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anatomia 3D: Schistosoma mansoni</title>
+<style>
+:root{--bg:#f3f6f1;--panel:#fff;--ink:#16241c;--mute:#5a6b61;--line:#cfd9d1;--acc:#1f7a5a;--acc2:#b4491f;--stage:#e4ece6;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a15;--panel:#16251e;--ink:#e6f0e9;--mute:#9bb0a3;--line:#2a3d33;--acc:#4fd1a1;--acc2:#ff9f6b;--stage:#0b1511}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Georgia,"Iowan Old Style","Times New Roman",serif}
+header,main{max-width:1100px;margin:0 auto;padding:20px 16px}
+h1{font:700 clamp(26px,5vw,42px)/1.1 "Trebuchet MS",Verdana,sans-serif;margin:0 0 8px;letter-spacing:-.5px}
+p.lead{color:var(--mute);max-width:62ch;margin:0}
+nav{display:flex;gap:8px;margin:18px 0 14px;flex-wrap:wrap}
+nav button{font:600 15px "Trebuchet MS",Verdana,sans-serif;padding:10px 16px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+nav button:focus-visible,.parts button:focus-visible,.tools button:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+nav i{font-style:italic}
+.view{display:none;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.view.on{display:grid}
+@media(max-width:820px){.view.on{grid-template-columns:1fr}}
+.stage{position:relative;background:var(--stage);border:1px solid var(--line);border-radius:10px;height:min(62vh,520px);min-height:320px;overflow:hidden}
+.stage canvas{width:100%;height:100%;display:block;touch-action:none}
+.hint{position:absolute;left:10px;bottom:8px;font:12px sans-serif;color:var(--mute);pointer-events:none}
+.tools{position:absolute;right:8px;top:8px;display:flex;gap:6px}
+.tools button{font:12px sans-serif;padding:6px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font:12px sans-serif;padding:3px 8px;border-radius:4px;display:none;white-space:nowrap}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+aside h2{font:700 20px "Trebuchet MS",Verdana,sans-serif;margin:0 0 2px}
+.lat{font-style:italic;color:var(--acc);margin:0 0 8px}
+.info{min-height:120px;border-bottom:1px solid var(--line);margin-bottom:12px;padding-bottom:12px}
+.tax{font-size:14px;color:var(--mute);margin:0 0 12px}
+.parts{display:flex;flex-wrap:wrap;gap:6px}
+.parts button{font:13px sans-serif;padding:5px 10px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;cursor:pointer}
+.parts button.on{background:var(--acc2);color:#fff;border-color:var(--acc2)}
+footer{max-width:1100px;margin:0 auto;padding:8px 16px 28px;color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1><i>Schistosoma mansoni</i> em 3D</h1>
+  <p class="lead">Filo Platyhelminthes. Gire, aproxime e clique nas partes do verme (macho e fêmea) para descobrir o nome e a função de cada estrutura. Modelo esquemático, feito para estudo.</p>
+</header>
+<main>
+  <section class="view on" id="schisto"></section>
+</main>
+<footer>Arraste para girar · role ou pince para aproximar · clique em uma parte (ou use os botões) para ver a descrição.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const mat=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:.05},o));
+
+/* ---------- utilidades de modelagem ---------- */
+function make(ctx,key,geo,m,pos,scl,rot){
+  const mesh=new THREE.Mesh(geo,m);
+  if(pos)mesh.position.set(...pos);
+  if(scl)mesh.scale.set(...scl);
+  if(rot)mesh.rotation.set(...rot);
+  mesh.userData.key=key;ctx.group.add(mesh);ctx.meshes.push(mesh);return mesh;
+}
+function seg(ctx,key,a,b,r,m,r2){ // cilindro entre dois pontos
+  const d=b.clone().sub(a),len=d.length();
+  const g=new THREE.CylinderGeometry(r2||r,r,len,10);
+  const mesh=new THREE.Mesh(g,m);
+  mesh.position.copy(a.clone().add(b).multiplyScalar(.5));
+  mesh.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+  mesh.userData.key=key;ctx.group.add(mesh);ctx.meshes.push(mesh);return mesh;
+}
+const sph=(r=1)=>new THREE.SphereGeometry(r,24,18);
+
+/* ---------- SCHISTOSOMA MANSONI ---------- */
+const SCHISTO={
+  titulo:"Schistosoma mansoni",
+  tax:"Reino Animalia · Filo Platyhelminthes · Classe Trematoda · Família Schistosomatidae · Causa a esquistossomose",
+  dica:"Dica: o macho (verde-claro, mais largo) carrega a fêmea (mais fina e escura) dentro do canal ginecóforo.",
+  parts:{
+    ventosaO:["Ventosa oral","Acetabulum anterior / sucker oral","Fica na extremidade anterior e envolve a boca. Serve para fixação e alimentação nos vasos sanguíneos do hospedeiro."],
+    ventosaV:["Ventosa ventral (acetábulo)","Acetabulum","Segunda estrutura de fixação, localizada no ventre do macho. Prende o verme à parede das veias mesentéricas."],
+    tegumento:["Tegumento (corpo do macho)","Tegumentum","Revestimento vivo, sincicial, com tubérculos. Absorve nutrientes e protege o verme do sistema imune do hospedeiro."],
+    canal:["Canal ginecóforo","Canalis gynaecophorus","Dobra ventral do corpo do macho que abriga e carrega a fêmea durante todo o ciclo de acasalamento. Característica dos esquistossomatídeos (sexos separados)."],
+    testiculo:["Testículos","Testes","Cerca de 8 massas na região dorsal do macho. Produzem os espermatozoides."],
+    ceco:["Cecos intestinais","Caeca intestinalia","Intestino cego, em forma de Y. Digere o sangue e deixa um pigmento escuro (hemozoína). Não há ânus."],
+    femea:["Fêmea","Femina","Corpo fino e cilíndrico, mais longo que o do macho. Fica abrigada no canal ginecóforo e libera os ovos nas veias do mesentério."],
+    ovario:["Ovário","Ovarium","Estrutura única, oval, no terço anterior da fêmea. Produz os óvulos."],
+    vitelo:["Glândulas vitelínicas","Glandulae vitellariae","Ocupam a metade posterior da fêmea. Produzem o vitelo, que nutre o ovo e forma a casca."],
+    utero:["Útero com ovo","Uterus com ovum","Curto, guarda um único ovo por vez. O ovo tem espinho lateral característico do S. mansoni e já contém o miracídio."]
+  },
+  build(ctx){
+    const body=mat(0xdfe6c9,{transparent:true,opacity:.5}),
+      female=mat(0xcfa59a,{transparent:true,opacity:.72}),
+      suck=mat(0xe9b87a);
+    // macho
+    const mc=new THREE.CatmullRomCurve3([V(-3,.2,0),V(-1.5,.1,0),V(0,.15,0),V(1.8,.1,0),V(3.2,0,0)]);
+    const m=make(ctx,"tegumento",new THREE.TubeGeometry(mc,70,.5,14,false),body);
+    m.scale.set(1,.85,1);
+    // tubérculos
+    for(let i=0;i<40;i++){const t=i/40,p=mc.getPoint(t),a=i*2.4;
+      make(ctx,"tegumento",sph(.045),mat(0xb8c49a),[p.x,p.y+Math.cos(a)*.5*.85,Math.sin(a)*.5]);}
+    // canal ginecóforo (meio tubo)
+    const c=make(ctx,"canal",new THREE.CylinderGeometry(.38,.38,4.2,20,1,true,-Math.PI/6,Math.PI*4/3),
+      mat(0xb8c49a,{side:THREE.DoubleSide,transparent:true,opacity:.9}),[.6,-.22,0],null,[0,0,Math.PI/2]);
+    // ventosas
+    make(ctx,"ventosaO",new THREE.TorusGeometry(.3,.12,12,24),suck,[-3.15,.22,0],null,[0,Math.PI/2,0]);
+    make(ctx,"ventosaO",sph(.26),mat(0x7a3b2a),[-3.05,.22,0]);
+    make(ctx,"ventosaV",new THREE.TorusGeometry(.32,.12,12,24),suck,[-2.2,-.3,0],null,[Math.PI/2,0,0]);
+    make(ctx,"ventosaV",sph(.22),mat(0x7a3b2a),[-2.2,-.42,0],[1,.5,1]);
+    // testículos
+    for(let i=0;i<8;i++)make(ctx,"testiculo",sph(.17),mat(0xf2d7a1),[-.6+i*.3,.28,(i%2?.1:-.1)]);
+    // ceco intestinal (Y)
+    const ceco=mat(0x2b1a16);
+    seg(ctx,"ceco",V(-2.8,.1,0),V(-1.4,.05,.2),.07,ceco);seg(ctx,"ceco",V(-2.8,.1,0),V(-1.4,.05,-.2),.07,ceco);
+    seg(ctx,"ceco",V(-1.4,.05,.2),V(.4,.08,0),.07,ceco);seg(ctx,"ceco",V(-1.4,.05,-.2),V(.4,.08,0),.07,ceco);
+    seg(ctx,"ceco",V(.4,.08,0),V(3,.0,0),.09,ceco);
+    // fêmea
+    const fc=new THREE.CatmullRomCurve3([V(-2.2,-.3,0),V(-1,-.3,0),V(1,-.32,0),V(3,-.3,0),V(4.4,-.1,.2),V(5.2,.25,.5)]);
+    make(ctx,"femea",new THREE.TubeGeometry(fc,80,.15,10,false),female);
+    // órgãos da fêmea
+    make(ctx,"ovario",sph(.17),mat(0x7a3b5a),[-.5,-.3,0],[1.8,1,1]);
+    make(ctx,"utero",sph(.12),mat(0xe6c03a),[-1.4,-.3,0],[1.6,1,1]);
+    make(ctx,"utero",new THREE.ConeGeometry(.03,.18,6),mat(0xe6c03a),[-1.35,-.38,0],null,[0,0,Math.PI]);
+    for(let i=0;i<14;i++)make(ctx,"vitelo",sph(.1),mat(0x4a3a2c),[1+i*.2,-.3+Math.sin(i)*.04,Math.cos(i*1.7)*.07]);
+    ctx.group.position.x=-.6;
+  },
+  cam:[0,2.5,8],
+  transp:true
+};
+
+/* ---------- Viewer genérico ---------- */
+const viewers=[];
+function Viewer(root,D){
+  root.innerHTML=`<div class="stage"><canvas></canvas><div class="tip"></div>
+    <div class="tools"><button data-a="rot">Girar auto</button><button data-a="rst">Reiniciar</button>${D.transp?'<button data-a="tr">Transparência</button>':''}</div>
+    <div class="hint">Clique em uma parte do modelo</div></div>
+    <aside><div class="info"><h2>Selecione uma estrutura</h2><p class="lat">${D.titulo}</p><p class="desc">${D.dica}</p></div>
+    <p class="tax">${D.tax}</p><div class="parts"></div></aside>`;
+  const stage=root.querySelector(".stage"),cv=root.querySelector("canvas"),tip=root.querySelector(".tip");
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(42,1,.1,100);
+  const rd=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+  rd.setPixelRatio(Math.min(devicePixelRatio,2));
+  scene.add(new THREE.HemisphereLight(0xffffff,0x445544,.9));
+  const dl=new THREE.DirectionalLight(0xffffff,.9);dl.position.set(4,6,5);scene.add(dl);
+  const ctx={group:new THREE.Group(),meshes:[]};scene.add(ctx.group);D.build(ctx);
+  const ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.autoRotateSpeed=1.2;
+  const reset=()=>{cam.position.set(...D.cam);ctl.target.set(0,0,0);ctl.update()};reset();
+  let sel=null,opaque=false;
+  const keyOf=m=>m&&m.userData.key;
+  function paint(k){ctx.meshes.forEach(m=>{const on=m.userData.key===k;
+    if(m.material.emissive){m.material.emissive.setHex(on?0xff7a1a:0);m.material.emissiveIntensity=on?.7:0}});}
+  function select(k){sel=k;paint(k);const p=D.parts[k];
+    root.querySelector(".info").innerHTML=`<h2>${p[0]}</h2><p class="lat">${p[1]}</p><p class="desc">${p[2]}</p>`;
+    root.querySelectorAll(".parts button").forEach(b=>b.classList.toggle("on",b.dataset.k===k));}
+  const pl=root.querySelector(".parts");
+  Object.keys(D.parts).forEach(k=>{const b=document.createElement("button");b.textContent=D.parts[k][0].split(" (")[0];b.dataset.k=k;b.onclick=()=>select(k);pl.appendChild(b)});
+  // clones de material por mesh para destaque independente
+  ctx.meshes.forEach(m=>m.material=m.material.clone());
+  const ray=new THREE.Raycaster(),mp=new THREE.Vector2();
+  const pick=e=>{const r=cv.getBoundingClientRect();mp.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+    ray.setFromCamera(mp,cam);const h=ray.intersectObjects(ctx.meshes,false);return h.length?h[0].object:null};
+  let down=null;
+  cv.addEventListener("pointerdown",e=>down=[e.clientX,e.clientY]);
+  cv.addEventListener("pointerup",e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){const o=pick(e);if(o)select(keyOf(o))}down=null});
+  cv.addEventListener("pointermove",e=>{if(e.buttons)return;const o=pick(e);
+    cv.style.cursor=o?"pointer":"grab";
+    if(o){tip.style.display="block";tip.textContent=D.parts[keyOf(o)][0].split(" (")[0];
+      const r=stage.getBoundingClientRect();tip.style.left=e.clientX-r.left+12+"px";tip.style.top=e.clientY-r.top+12+"px"}
+    else tip.style.display="none"});
+  cv.addEventListener("pointerleave",()=>tip.style.display="none");
+  root.querySelectorAll(".tools button").forEach(b=>b.onclick=()=>{
+    if(b.dataset.a==="rot")ctl.autoRotate=!ctl.autoRotate;
+    if(b.dataset.a==="rst"){reset();ctl.autoRotate=false}
+    if(b.dataset.a==="tr"){opaque=!opaque;ctx.meshes.forEach(m=>{if(m.material.transparent&&m.userData.key==="tegumento"){m.material.opacity=opaque?1:.5}})}});
+  function size(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+  new ResizeObserver(size).observe(stage);size();
+  viewers.push({root,tick(){ctl.update();rd.render(scene,cam)},size});
+}
+viewers.length=0;
+Viewer(document.getElementById("schisto"),SCHISTO);
+(function loop(){requestAnimationFrame(loop);viewers.forEach(v=>{if(v.root.classList.contains("on"))v.tick()})})();
+</script>
+</body>
+</html>
